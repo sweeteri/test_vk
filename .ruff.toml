@@ -1,0 +1,10 @@
+line-length = 100
+target-version = "py39"
+select = ["E", "W", "F", "I", "B"]
+ignore = ["E501", "B008", "F401", "W291", "I001"]
+
+[per-file-ignores]
+"tests/*" = ["F401"]
+
+[flake8-quotes]
+inline-quotes = "single"

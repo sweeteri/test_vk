@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:13
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-etl_db}
+      POSTGRES_USER: ${POSTGRES_USER:-etl_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-etl_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+
+  etl:
+    build: .
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://etl_user:etl_password@db:5432/etl_db}
+      API_URL: ${API_URL:-https://jsonplaceholder.typicode.com/posts}
+      EXTRACT_SCHEDULE: ${EXTRACT_SCHEDULE:-*/5 * * * *}
+      TRANSFORM_SCHEDULE: ${TRANSFORM_SCHEDULE:-*/10 * * * *}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      MAX_RETRIES: ${MAX_RETRIES:-3}
+      RETRY_DELAY: ${RETRY_DELAY:-5}
+    depends_on:
+      - db
+    volumes:
+      - ./scripts:/app/scripts
+      - ./sql:/app/sql
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.dashboard
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://etl_user:etl_password@db:5432/etl_db}
+    ports:
+      - "5000:5000"
+    depends_on:
+      - db
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.tests
+    environment:
+      DATABASE_URL: postgresql://etl_user:etl_password@db:5432/etl_db_test
+    depends_on:
+      - db
+    volumes:
+      - ./tests:/app/tests
+      - ./scripts:/app/scripts
+
+  lint:
+    build:
+      context: .
+      dockerfile: Dockerfile.tests
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: >
+      sh -c "
+        echo '=== Linting Report ===' &&
+        ruff check scripts/ tests/ --output-format=text &&
+        echo '' &&
+        echo '=== Auto-fixable suggestions ===' &&
+        ruff check scripts/ tests/ --output-format=text --select=F401 --fix || true
+      "
+
+volumes:
+  postgres_data:
